@@ -5,8 +5,10 @@
 #include "posted.h"
 #include "settings.h"
 #include "shell/keyboard_hook.h"
+#include "win32_path.h"
 
 #include <algorithm>
+#include <string.h>
 
 namespace atrium {
 
@@ -350,8 +352,13 @@ void ExtrasHost::OnCatalogChanged(bool listChanged)
 {
     launchpad_.Refresh(listChanged);
     spotlight_.Refresh();
-    if (listChanged)
+    if (listChanged) {
+        // A chord names an app by id, and which app answers for an id is known only once the catalog has
+        // them: the settings may have been applied before the first enumeration finished, so the table is
+        // built again now.
+        ApplyAppHotkeys(hotkeyEntries_);
         PrewarmLaunchpad();
+    }
 }
 
 // Every app's icon read ahead for the main display, so Launchpad opens with them all.
@@ -430,11 +437,45 @@ void ExtrasHost::ApplyLaunchpadShortcut(const Settings& s)
 
 void ExtrasHost::ApplyAppHotkeys(const Settings& s)
 {
-    appHotkeys_.Set(s.launchpadHotkeys, catalog_);
+    hotkeyEntries_ = s.launchpadHotkeys;
+    ApplyAppHotkeys(hotkeyEntries_);
+}
+
+void ExtrasHost::ApplyAppHotkeys(const std::vector<std::wstring>& entries)
+{
+    const std::vector<std::wstring> dropped = appHotkeys_.Set(entries, [this](std::wstring_view id) { return ResolveCatalogApp(id); });
+    for (const std::wstring& entry : dropped)
+        Log(L"hotkey: %s names no app on this PC, or a chord Atrium does not take", entry.c_str());
+    Log(L"hotkey: %zu of %zu chords bound", appHotkeys_.Count(), entries.size());
     if (!appHotkeys_.Empty() && appHotkeyHook_ <= 0)
         appHotkeyHook_ = KeyboardHook::Instance().Add(&ExtrasHost::AppHotkeyKey, this);
     else if (appHotkeys_.Empty() && appHotkeyHook_ > 0)
         KeyboardHook::Instance().Remove(std::exchange(appHotkeyHook_, 0));
+}
+
+std::optional<CatalogApp> ExtrasHost::ResolveCatalogApp(std::wstring_view id) const
+{
+    if (id.empty())
+        return std::nullopt;
+    const std::wstring wanted(id);
+    auto named = [&wanted](const CatalogApp& app) { return _wcsicmp(app.id.c_str(), wanted.c_str()) == 0; };
+    for (const CatalogApp& app : catalog_.Apps())
+        if (named(app))
+            return app;
+    for (const CatalogApp& app : catalog_.StartApps()) // Windows' own places, and the tools beside them
+        if (named(app))
+            return app;
+    // Launchpad also holds what the user gave it: a shortcut, or an executable of their own, whose id is
+    // its path. It is not in the catalog at all, and is launched as the file it is.
+    if (GetFileAttributesW(wanted.c_str()) == INVALID_FILE_ATTRIBUTES)
+        return std::nullopt;
+    const size_t slash = wanted.find_last_of(L"\\/");
+    CatalogApp app;
+    app.id = wanted;
+    app.name = slash == std::wstring::npos ? wanted : wanted.substr(slash + 1);
+    if (!FoldCase(app.id).ends_with(L".lnk")) // a shortcut keeps its id for the shell; an app is its own target
+        app.target = wanted;
+    return app;
 }
 
 bool ExtrasHost::AppHotkeyKey(void* context, DWORD vk, DWORD, bool, bool down, bool injected, ULONG_PTR extraInfo)
