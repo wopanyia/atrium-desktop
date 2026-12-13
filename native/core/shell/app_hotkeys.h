@@ -9,7 +9,9 @@
 
 #include <windows.h>
 
+#include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -38,11 +40,17 @@ unsigned HotkeyModifiersDown();
 
 class AppHotkeys {
 public:
-    // The settings' entries, each an app looked up by id in `catalog` (called on the UI thread). An
-    // entry that names no app, or a chord Atrium does not take, is dropped: an app that went keeps no
-    // key. One chord once: the last entry written for it wins.
-    void Set(const std::vector<std::wstring>& entries, const AppCatalog& catalog);
+    // id -> the app it names. Launchpad holds more than the catalog does (a folder of the user's own
+    // shortcuts, a place Windows draws itself), so the caller resolves the id: the catalog, the system
+    // tools, or a file on disk (called on the UI thread).
+    using Resolver = std::function<std::optional<CatalogApp>(std::wstring_view id)>;
+
+    // The settings' entries, each an "id=chord". An entry whose id names no app, or whose chord Atrium
+    // does not take, is dropped and returned: an app that went keeps no key. One chord once: the last
+    // entry written for it wins.
+    std::vector<std::wstring> Set(const std::vector<std::wstring>& entries, const Resolver& resolve);
     bool Empty() const;
+    size_t Count() const; // the chords that found their app
     // The app this key completes while `held` modifiers are down. For the hook thread: it copies the
     // app out and touches nothing else.
     bool Match(DWORD vk, unsigned held, CatalogApp& app) const;
