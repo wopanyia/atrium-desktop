@@ -51,6 +51,7 @@ internal sealed partial class BarSettings
             ["launchpadLayout"] = LaunchpadLayout,
             ["launchpadShortcut"] = LaunchpadShortcut,
             ["launchpadHideLabels"] = LaunchpadHideLabels,
+            ["launchpadHotkeys"] = LaunchpadHotkeys,
             ["spotlight"] = Spotlight,
             ["showSpotlight"] = ShowSpotlight,
             ["spotlightShortcut"] = SpotlightShortcut,
@@ -69,6 +70,7 @@ internal sealed partial class BarSettings
             ["barReserve"] = BarReserve,
             ["barFullscreenHide"] = BarFullscreenHide,
             ["desktopIconsAvoid"] = DesktopIconsAvoid,
+            ["desktopDoubleClickIcons"] = DesktopDoubleClickIcons,
             ["barEdge"] = BarEdge,
             ["statusStyle"] = StatusStyle,
             ["menuBar"] = MenuBar,
@@ -375,6 +377,7 @@ internal sealed partial class BarSettings
         s.BarReserve = Flag("barReserve", f.BarReserve);
         s.BarFullscreenHide = Flag("barFullscreenHide", f.BarFullscreenHide);
         s.DesktopIconsAvoid = Flag("desktopIconsAvoid", f.DesktopIconsAvoid);
+        s.DesktopDoubleClickIcons = Flag("desktopDoubleClickIcons", f.DesktopDoubleClickIcons);
         string barEdge = Str("barEdge", f.BarEdge);
         s.BarEdge = barEdge is "top" or "left" or "right" ? barEdge : "bottom";
         string language = Str("language", f.Language);
@@ -479,6 +482,7 @@ internal sealed partial class BarSettings
             _ => "alt+backquote",
         };
         s.LaunchpadHideLabels = Flag("launchpadHideLabels", f.LaunchpadHideLabels);
+        s.LaunchpadHotkeys = ReadStringArray(o, "launchpadHotkeys", f.LaunchpadHotkeys, 64);
         s.Spotlight = Flag("spotlight", f.Spotlight);
         s.ShowSpotlight = Flag("showSpotlight", f.ShowSpotlight);
         s.SpotlightShortcut = Str("spotlightShortcut", f.SpotlightShortcut) switch { "ctrl+space" => "ctrl+space", "off" => "off", _ => "alt+space" };
