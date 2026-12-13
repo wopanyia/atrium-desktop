@@ -51,7 +51,6 @@ internal sealed partial class BarSettings
             ["launchpadLayout"] = LaunchpadLayout,
             ["launchpadShortcut"] = LaunchpadShortcut,
             ["launchpadHideLabels"] = LaunchpadHideLabels,
-            ["launchpadHotkeys"] = LaunchpadHotkeys,
             ["spotlight"] = Spotlight,
             ["showSpotlight"] = ShowSpotlight,
             ["spotlightShortcut"] = SpotlightShortcut,
@@ -150,6 +149,7 @@ internal sealed partial class BarSettings
         }
         o["stageExcluded"] = ToStringArray(StageExcluded);
         o["nowPlayingApps"] = ToStringArray(NowPlayingApps);
+        o["launchpadHotkeys"] = ToStringArray(LaunchpadHotkeys);
         o["folderStacks"] = ToStringArray(FolderStacks);
         o["folderStackFiles"] = ToStringArray(FolderStackFiles);
         o["controlRows"] = ToStringArray(ControlRows);
