@@ -43,6 +43,10 @@
                     <local:ToggleTile x:Name="HideTaskbarSwitch" Title="Hide the system taskbar" SwitchName="Hide the system taskbar"
                                       Toggled="OnHideTaskbarToggled"
                                       Note="Keep only the Atrium bar. Windows' taskbar returns when this is turned off or Atrium quits; system shortcuts such as the Windows key keep working." />
+                    <local:ToggleTile x:Name="DesktopDoubleClickSwitch" Title="Double-click the desktop to hide its icons"
+                                      SwitchName="Double-click the desktop to hide its icons"
+                                      Toggled="OnDesktopDoubleClickToggled"
+                                      Note="A double click on the desktop's empty space shows or hides its icons, as the desktop's own View menu does. A double click on an icon still opens it." />
                     <local:ToggleTile x:Name="KeepTaskbarWindowSwitch" Title="Keep the taskbar window" SwitchName="Keep the taskbar window"
                                       Toggled="OnKeepTaskbarWindowToggled"
                                       Note="Hide Windows' taskbar by making it transparent and click-through instead of hiding its window. Turn this on if floating tools such as an input method's status bar or a speed-up ball disappear while Atrium runs." />
