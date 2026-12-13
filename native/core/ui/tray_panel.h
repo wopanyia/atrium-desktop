@@ -8,6 +8,7 @@
 #include "motion.h"
 #include "shell/task_model.h"
 #include "shell/tray_model.h"
+#include "ui/glass_menu.h"
 #include "ui/surface.h"
 
 #include <cstdlib>
@@ -63,6 +64,10 @@ public:
     }
 
     std::function<void()> onSystemTray; // the fallback button
+    // A right click on an icon shows Atrium's own menu (quit / the app's menu)
+    // instead of forwarding straight to the app. Quit is handled by the core.
+    void SetMenu(GlassMenu* menu) { menu_ = menu; }
+    std::function<void(const TrayIcon&)> onQuitIcon;
 
 private:
     enum class SessionMode { None, Menu, Hover };
@@ -112,6 +117,7 @@ private:
     void LeaveHover();
 
     Surface surface_;
+    GlassMenu* menu_ = nullptr; // shared with the bar's menus; not owned
     TrayModel& model_;
     std::vector<TrayIcon> icons_;
     std::vector<std::wstring> attention_;
