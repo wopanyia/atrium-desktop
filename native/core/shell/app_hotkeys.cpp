@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cwctype>
+#include <optional>
+#include <utility>
 
 namespace atrium {
 
@@ -133,35 +135,49 @@ unsigned HotkeyModifiersDown()
     return held;
 }
 
-void AppHotkeys::Set(const std::vector<std::wstring>& entries, const AppCatalog& catalog)
+std::vector<std::wstring> AppHotkeys::Set(const std::vector<std::wstring>& entries, const Resolver& resolve)
 {
     std::vector<Binding> fresh;
-    const std::vector<CatalogApp> apps = catalog.Apps();
+    std::vector<std::wstring> dropped;
     for (const std::wstring& entry : entries) {
         if (fresh.size() >= kMaxBindings)
             break;
         const std::wstring_view text(entry);
         const size_t equals = text.find(L'=');
-        if (equals == std::wstring_view::npos || equals == 0 || equals + 1 >= text.size())
+        if (equals == std::wstring_view::npos || equals == 0 || equals + 1 >= text.size()) {
+            dropped.push_back(entry);
             continue;
+        }
         Hotkey hotkey{};
-        if (!ParseHotkey(text.substr(equals + 1), hotkey))
+        if (!ParseHotkey(text.substr(equals + 1), hotkey)) {
+            dropped.push_back(entry);
             continue;
-        const std::wstring_view id = text.substr(0, equals);
-        const auto found = std::find_if(apps.begin(), apps.end(), [id](const CatalogApp& app) { return app.id == id; });
-        if (found == apps.end())
+        }
+        std::optional<CatalogApp> app;
+        if (resolve)
+            app = resolve(text.substr(0, equals));
+        if (!app) {
+            dropped.push_back(entry); // nothing on this PC answers to that id any more
             continue;
+        }
         std::erase_if(fresh, [&](const Binding& binding) { return binding.hotkey == hotkey; }); // one chord once
-        fresh.push_back(Binding{hotkey, *found});
+        fresh.push_back(Binding{hotkey, std::move(*app)});
     }
     std::lock_guard lock(mu_);
     bindings_ = std::move(fresh);
+    return dropped;
 }
 
 bool AppHotkeys::Empty() const
 {
     std::lock_guard lock(mu_);
     return bindings_.empty();
+}
+
+size_t AppHotkeys::Count() const
+{
+    std::lock_guard lock(mu_);
+    return bindings_.size();
 }
 
 bool AppHotkeys::Match(DWORD vk, unsigned held, CatalogApp& app) const
