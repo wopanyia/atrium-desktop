@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cwctype>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -29,6 +30,30 @@ constexpr UINT kHoverMs = 50;
 
 D2D1_COLOR_F Alpha(D2D1_COLOR_F c, float a) { return D2D1::ColorF(c.r, c.g, c.b, c.a * a); }
 bool In(const D2D1_RECT_F& r, float x, float y) { return x >= r.left && x < r.right && y >= r.top && y < r.bottom; }
+
+// Atrium's own tray icon is the one the "Quit Atrium" row belongs to.
+bool IsAtriumTrayIcon(const TrayIcon& icon)
+{
+    if (icon.pid && icon.pid == GetCurrentProcessId())
+        return true;
+    if (icon.exe.empty())
+        return false;
+    const size_t slash = icon.exe.find_last_of(L"\\/");
+    std::wstring file = slash == std::wstring::npos ? icon.exe : icon.exe.substr(slash + 1);
+    for (wchar_t& ch : file)
+        ch = static_cast<wchar_t>(std::towlower(ch));
+    return file == L"atrium.exe";
+}
+
+std::wstring TrayIconLabel(const TrayIcon& icon)
+{
+    std::wstring text = icon.tip;
+    if (const size_t line = text.find_first_of(L"\r\n"); line != std::wstring::npos)
+        text.resize(line);
+    if (text.size() > 48)
+        text.resize(48);
+    return text.empty() ? std::wstring(Tr(L"App")) : text;
+}
 
 std::optional<size_t> FindTargetIndex(const std::vector<TrayIcon>& icons, const tray::TargetKey& key)
 {
@@ -481,6 +506,33 @@ void TrayPanel::ActivateIcon(const TrayIcon& selected, RECT cell, bool right)
     POINT at{};
     GetCursorPos(&at);
     if (right) {
+        if (menu_ && onQuitIcon) {
+            const bool self = IsAtriumTrayIcon(selected);
+            const DWORD menuPid = selected.pid ? selected.pid : tray::RecordPid(selected.recordId);
+            std::vector<MenuEntry> entries = {{TrayIconLabel(selected), 0, false, false, true},
+                                              {L"", 0},
+                                              {self ? Tr(L"Quit Atrium") : Tr(L"Quit App"), 1},
+                                              {Tr(L"App's Own Menu…"), 2}};
+            menu_->Open(std::move(entries), at, MenuPlace::Below,
+                        [this, selected, cell, at, menuPid](int cmd) {
+                            if (cmd == 1) {
+                                onQuitIcon(selected);
+                                return;
+                            }
+                            if (cmd != 2)
+                                return;
+                            // The app's own menu, exactly as a plain right click used to do.
+                            FollowMenuAt(at, selected.exe, menuPid);
+                            lastClick_.reset();
+                            KillTimer(surface_.Hwnd(), kClickTimer), KillTimer(surface_.Hwnd(), kSettleTimer);
+                            hoverSettle_ = false;
+                            StartMenuSession(selected), model_.Click(selected, true, cell);
+                        });
+            lastClick_.reset();
+            KillTimer(surface_.Hwnd(), kClickTimer), KillTimer(surface_.Hwnd(), kSettleTimer);
+            hoverSettle_ = false;
+            return;
+        }
         const DWORD menuPid = selected.pid ? selected.pid : tray::RecordPid(selected.recordId);
         FollowMenuAt(at, selected.exe, menuPid), lastClick_.reset();
         KillTimer(surface_.Hwnd(), kClickTimer), KillTimer(surface_.Hwnd(), kSettleTimer);
