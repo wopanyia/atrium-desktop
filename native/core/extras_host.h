@@ -6,6 +6,8 @@
 #pragma once
 
 #include "render/music_bars.h"
+#include "shell/app_hotkeys.h"
+#include "shell/desktop_toggle.h"
 #include "shell/folder_stacks.h"
 #include "shell/media_session.h"
 #include "ui/folder_stack_popup.h"
@@ -18,6 +20,7 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
@@ -68,6 +71,9 @@ private:
     static bool SpotlightKey(void* context, DWORD vk, DWORD scan, bool extended, bool down, bool injected, ULONG_PTR extraInfo);
     // The same for Launchpad's shortcut (launchpadShortcut).
     static bool LaunchpadKey(void* context, DWORD vk, DWORD scan, bool extended, bool down, bool injected, ULONG_PTR extraInfo);
+    // And for the chords that open the Launchpad's apps (launchpadHotkeys, shell/app_hotkeys.h).
+    static bool AppHotkeyKey(void* context, DWORD vk, DWORD scan, bool extended, bool down, bool injected, ULONG_PTR extraInfo);
+    void ApplyAppHotkeys(const Settings& s); // the settings' chords on the keyboard hook
     void ToggleLaunchpad(); // its shortcut: open on the display under the pointer, or close
     void ApplyLaunchpadShortcut(const Settings& s); // on the keyboard hook while Launchpad and its shortcut are on
     static HWND CreateHost(HINSTANCE instance, ExtrasHost* self);
@@ -94,6 +100,11 @@ private:
     int launchpadHook_ = 0;
     std::atomic<int> launchpadKeys_{0};    // 0 off, 1 Alt+`, 2 Alt+L (read on the hook thread)
     std::atomic<bool> launchpadHeld_{false};
+    int appHotkeyHook_ = 0;                   // KeyboardHook's token while any chord is bound
+    std::atomic<bool> appHotkeyHeld_{false};  // a chord's key is down: its repeats are swallowed
+    AppHotkeys appHotkeys_;                   // what each chord opens (read on the hook thread)
+    std::mutex pendingMu_;                    // the app a chord chose, for the UI thread to start
+    std::optional<CatalogApp> pendingApp_;
     std::unique_ptr<MediaSessionWatcher> media_;
     MediaSnapshot last_;
     // musicOn_: a player's session is watched, for the bar's entry (showNowPlaying) or the menu bar's (musicMenu_).
@@ -105,6 +116,8 @@ private:
     std::vector<std::wstring> lastFolderStacks_;
     std::vector<std::wstring> lastFolderStackFiles_;
     Bar* lastBar_ = nullptr;
+    AppCatalog& catalog_;      // the apps launchpadHotkeys names
+    DesktopDoubleClick desktopClicks_; // desktopDoubleClickIcons, its clicks on host_
 };
 
 } // namespace atrium
