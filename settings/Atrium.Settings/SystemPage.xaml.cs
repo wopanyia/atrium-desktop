@@ -46,6 +46,7 @@ public sealed partial class SystemPage : UserControl
     internal void Load(BarSettings s)
     {
         HideTaskbarSwitch.IsOn = s.HideTaskbar;
+        DesktopDoubleClickSwitch.IsOn = s.DesktopDoubleClickIcons;
         KeepTaskbarWindowSwitch.IsOn = s.HideTaskbarKeepWindow;
         PeekSwitch.IsOn = s.WindowPeek;
         HideBannersSwitch.IsOn = s.HideBanners;
@@ -113,6 +114,8 @@ public sealed partial class SystemPage : UserControl
     }
 
     private void OnHideTaskbarToggled(object sender, RoutedEventArgs e) => Apply(s => s.HideTaskbar = HideTaskbarSwitch.IsOn);
+    private void OnDesktopDoubleClickToggled(object sender, RoutedEventArgs e) =>
+        Apply(s => s.DesktopDoubleClickIcons = DesktopDoubleClickSwitch.IsOn);
     private void OnKeepTaskbarWindowToggled(object sender, RoutedEventArgs e) => Apply(s => s.HideTaskbarKeepWindow = KeepTaskbarWindowSwitch.IsOn);
     private void OnPeekToggled(object sender, RoutedEventArgs e) => Apply(s => s.WindowPeek = PeekSwitch.IsOn);
     private void OnHideBannersToggled(object sender, RoutedEventArgs e) => Apply(s => s.HideBanners = HideBannersSwitch.IsOn);
