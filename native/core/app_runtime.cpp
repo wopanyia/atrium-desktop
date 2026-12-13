@@ -310,10 +310,10 @@ AppWindows WindowsOf(DWORD pid)
             auto& f = *reinterpret_cast<Found*>(data);
             DWORD owner = 0;
             GetWindowThreadProcessId(window, &owner);
-            if (owner != f.pid || GetWindow(window, GW_OWNER) || (GetWindowLongW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW))
+            if (owner != f.pid || GetWindow(window, GW_OWNER) || (GetWindowLongW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) != 0)
                 return TRUE; // not its own, a dialog of another window, or a helper it talks to itself with
             f.found.windows.push_back(window);
-            f.found.shown = f.found.shown || IsWindowVisible(window);
+            f.found.shown = f.found.shown || IsWindowVisible(window) != 0;
             return TRUE;
         },
         reinterpret_cast<LPARAM>(&found));
@@ -356,6 +356,75 @@ void QuitTrayIcon(const TrayIcon& icon)
             Log(L"tray: %lu quit", pid);
         }
         CloseHandle(process);
+    }).detach();
+}
+
+// The window of `pid` that a click on its tray icon should bring up: the face it shows, or the one it
+// keeps hidden while it sits in the tray (a title and a frame of its own, so a helper it talks to itself
+// with is never shown by mistake). Nothing for a program that has no window at all.
+HWND AppFaceWindow(DWORD pid)
+{
+    struct Found {
+        DWORD pid;
+        HWND shown = nullptr, hidden = nullptr;
+        LONG shownArea = 0, hiddenArea = 0;
+    } found{pid, nullptr, nullptr, 0, 0};
+    EnumWindows(
+        [](HWND window, LPARAM data) -> BOOL {
+            auto& f = *reinterpret_cast<Found*>(data);
+            DWORD owner = 0;
+            GetWindowThreadProcessId(window, &owner);
+            if (owner != f.pid || GetWindow(window, GW_OWNER))
+                return TRUE; // not its own, or a dialog of another window
+            RECT r{};
+            if (!GetWindowRect(window, &r) || r.right <= r.left || r.bottom <= r.top)
+                return TRUE; // no face of its own
+            const LONG area = (r.right - r.left) * (r.bottom - r.top);
+            if (IsWindowVisible(window)) {
+                if (area > f.shownArea) {
+                    f.shownArea = area;
+                    f.shown = window;
+                }
+            } else if (area > f.hiddenArea && (GetWindowLongW(window, GWL_STYLE) & WS_CAPTION) == WS_CAPTION && GetWindowTextLengthW(window) > 0) {
+                f.hiddenArea = area; // a window of its own, kept while its app sits in the tray
+                f.hidden = window;
+            }
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&found));
+    return found.shown ? found.shown : found.hidden;
+}
+
+// A left click on a tray panel icon: the panel forwards the click, as the system tray would, and this
+// makes it a way into the program — the window it keeps (restored, in front), or the program itself when
+// it shows none (one that lives in the tray starts into it again). On a thread of its own: the click may
+// take a moment to become a window, and the bar must not wait for it.
+void OpenTrayApp(const TrayIcon& icon)
+{
+    std::thread([icon] {
+        Sleep(250); // the app's own window may come up from the click itself
+        const DWORD pid = icon.pid ? icon.pid : tray::RecordPid(icon.recordId);
+        const HWND window = pid ? AppFaceWindow(pid) : nullptr;
+        if (window) {
+            if (IsIconic(window))
+                ShowWindow(window, SW_RESTORE);
+            else if (!IsWindowVisible(window))
+                ShowWindow(window, SW_SHOW);
+            if (!SetForegroundWindow(window)) {
+                // Windows keeps the foreground to the process the user touched last: take it in steps.
+                SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+                SetWindowPos(window, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+                SetForegroundWindow(window);
+            }
+            Log(L"tray: brought up a window of %lu", pid);
+            return;
+        }
+        if (icon.exe.empty() || GetFileAttributesW(icon.exe.c_str()) == INVALID_FILE_ATTRIBUTES) {
+            Log(L"tray: %s has no window, and no program to start", icon.exe.c_str());
+            return;
+        }
+        const HINSTANCE started = ShellExecuteW(nullptr, L"open", icon.exe.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        Log(L"tray: started %s for its tray icon (%s)", icon.exe.c_str(), reinterpret_cast<INT_PTR>(started) > 32 ? L"ok" : L"failed");
     }).detach();
 }
 
@@ -622,6 +691,7 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     g_app.trayPanel->onSystemTray = OpenTray;
     g_app.trayPanel->SetMenu(g_app.menu.get());
     g_app.trayPanel->onQuitIcon = QuitTrayIcon;
+    g_app.trayPanel->onOpenIcon = OpenTrayApp;
     g_app.trayPanel->SetAttention(g_app.tasks->Snapshot(true));
     g_app.control = std::make_unique<ControlCenter>(instance);
     g_app.control->onChanged = UpdateStatus, g_app.control->onStage = SetStageManager;
