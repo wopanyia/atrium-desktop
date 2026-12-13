@@ -73,6 +73,7 @@ add_library(atrium_core_lib STATIC
     shell/system_settings.cpp
     shell/system_settings_index.cpp
     shell/app_catalog_stamp.cpp
+    shell/app_hotkeys.cpp
     shell/start_pins.cpp
     shell/start_layout.cpp
     shell/win_key.cpp
@@ -111,6 +112,7 @@ add_library(atrium_core_lib STATIC
     shell/jump_list.cpp
     shell/folder_stacks.cpp
     shell/desktop_icons.cpp
+    shell/desktop_toggle.cpp
     shell/desktop_shelf.cpp
     shell/wechat_source.cpp
     shell/wechat_db.cpp
