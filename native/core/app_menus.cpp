@@ -14,6 +14,7 @@
 #include "shell/shell_icon.h"
 #include "shell/shell_launch.h"
 #include "shell/shell_verbs.h"
+#include "ui/hotkey_prompt.h"
 #include "ui/stage_host.h"
 #include "win32_path.h"
 
@@ -592,6 +593,35 @@ void ShowTaskItemMenu(const AppMenuEnv& env, const std::wstring& key, POINT pt)
 
 void ShowCatalogAppMenu(const AppMenuEnv& env, const CatalogApp& app, POINT pt, std::function<void(bool)> done, std::vector<AppMenuExtra> extras)
 {
+    // Every app in Launchpad, running or not, can be given a global chord from
+    // its own context menu. The dialog writes straight into settings, so the
+    // hook's table is rebuilt by ExtrasHost::Apply without a restart.
+    if (env.server && env.menu && app.id.find(L'=') == std::wstring::npos) {
+        const Settings saved = env.server->Current();
+        std::wstring existing;
+        for (const std::wstring& entry : saved.launchpadHotkeys) {
+            const size_t equals = entry.find(L'=');
+            if (equals != std::wstring::npos && entry.substr(0, equals) == app.id)
+                existing = entry.substr(equals + 1);
+        }
+        extras.push_back(AppMenuExtra{Tr(L"Set Keyboard Shortcut…"),
+                                      [server = env.server, host = env.host, app, existing] {
+                                          const auto picked = AskAppHotkey(host, app.name, existing);
+                                          if (!picked || !server)
+                                              return;
+                                          server->Modify([id = app.id, chord = *picked](Settings& s) {
+                                              std::erase_if(s.launchpadHotkeys, [&](const std::wstring& entry) {
+                                                  const size_t equals = entry.find(L'=');
+                                                  if (equals == std::wstring::npos)
+                                                      return true;
+                                                  return entry.substr(0, equals) == id || entry.substr(equals + 1) == chord;
+                                              });
+                                              if (!chord.empty())
+                                                  s.launchpadHotkeys.push_back(id + L"=" + chord);
+                                          });
+                                      },
+                                      true});
+    }
     const std::wstring aumid = FoldCase(app.aumid), exe = FoldCase(app.target);
     const std::vector<TaskItem> all = env.tasks->Snapshot(true);
     auto exactMatch = [&](const TaskItem& t) { return (!aumid.empty() && t.key == aumid) || (!exe.empty() && t.key == exe); };
