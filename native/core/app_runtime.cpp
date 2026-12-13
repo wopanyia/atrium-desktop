@@ -351,8 +351,10 @@ void RemoveTrayIcon()
 // UIA and popup discovery run on the tray worker, including explicit fallback.
 void OpenTray()
 {
-    if (g_app.tray)
-        g_app.tray->OpenSystemTray();
+    if (!g_app.tray)
+        return;
+    const RECT entry = ActiveBar().EntryRect(L"#tray");
+    g_app.tray->OpenSystemTray(POINT{entry.right, entry.bottom});
 }
 
 void OpenSystem(const std::wstring& what)
