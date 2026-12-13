@@ -813,7 +813,14 @@ void TrayModel::Worker()
         }
         const ULONGLONG findStart = GetTickCount64();
         if (job.systemTray) {
-            PostMessageW(notify_, msg_, tray_detail::ShowOverflow(ws.uia.get(), stopEvent_) ? 5 : 3, 0);
+            // The fallback button is not a click on an icon: show Explorer's own hidden-icons flyout,
+            // then put it above the bar's tray entry. Explorer places it from the taskbar rectangle it
+            // measures; with Atrium's bar in the taskbar's place that rectangle is empty, so it would
+            // land at the monitor's top left.
+            const bool shown = tray_detail::ShowOverflow(ws.uia.get(), stopEvent_);
+            if (shown)
+                tray_detail::SettleOverflow(tray_detail::OverflowWindow(), job.overflowAt);
+            PostMessageW(notify_, msg_, shown ? 5 : 3, 0);
             continue;
         }
         const auto session = tray_detail::ReadShellSession();
