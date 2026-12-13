@@ -100,6 +100,11 @@ struct Settings {
     std::wstring launchpadShortcut = L"alt+backquote"; // alt+backquote (Alt+`) | alt+l | off: what opens it from the keyboard
     std::wstring launchpadLayout = L"window"; // window: a window in the middle | fullscreen: the whole screen, as macOS
     bool launchpadHideLabels = false; // hide app/folder names under Launchpad tiles
+    // The chords that open the Launchpad's apps (shell/app_hotkeys.h), one an app: "id=chord", the id a
+    // catalog id, the chord written as Ctrl+Alt+1 or F7. A bare key is only F1-F24 and Alt+F4 stays
+    // Windows's, as the shelf's hotkeys had it; an entry that names no app, or a chord Atrium does not
+    // take, matches nothing (the settings app shows it rather than drop it silently).
+    std::vector<std::wstring> launchpadHotkeys;
     // Spotlight (ui/spotlight.h): a field that finds apps, Windows' settings, files and folders.
     bool spotlight = true;
     bool showSpotlight = true;
@@ -127,6 +132,9 @@ struct Settings {
     bool barReserve = true;          // always shown: the bar keeps its strip of the screen, maximized windows end before it (#40, #129)
     bool barFullscreenHide = true;   // always shown: a full-screen app in front (a video, F11) has the screen, the bar goes (#134)
     bool desktopIconsAvoid = false;  // desktop icons where the bar may be move to the next free places (shell/desktop_icons.h)
+    // A double click on the desktop's empty space shows or hides its icons (shell/desktop_toggle.h), as
+    // the desktop's own View menu does; a double click on an icon opens it and leaves the rest alone.
+    bool desktopDoubleClickIcons = false;
     std::wstring barEdge = L"bottom"; // bottom | top | left | right
     std::wstring statusStyle = L"ring"; // the status entry: ring (a ring round the Wi-Fi fan) | icons (network, volume, battery)
     // The menu bar at the top of the main display (ui/menu_bar.h), as macOS's: light | dark (acrylic) | transparent.
