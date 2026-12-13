@@ -699,6 +699,39 @@ bool ShowOverflow(IUIAutomation* uia, HANDLE stopEvent)
     return usable;
 }
 
+// Explorer places the hidden-icons flyout from the taskbar rectangle it measures. While Atrium's bar
+// takes the taskbar's place that rectangle is empty, so the flyout lands at the monitor's top left.
+// Put it at the bottom right instead: its right edge on the work area's, its bottom just above `at.y`
+// (the bar's tray entry). An empty `at` leaves Explorer's own place alone.
+void SettleOverflow(HWND overflow, POINT at)
+{
+    if ((at.x == 0 && at.y == 0) || !IsWindow(overflow) || !IsWindowVisible(overflow))
+        return;
+    RECT r{};
+    if (!GetWindowRect(overflow, &r) || IsRectEmpty(&r))
+        return;
+    MONITORINFO mi{sizeof(MONITORINFO)};
+    if (!GetMonitorInfoW(MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST), &mi))
+        return;
+    constexpr int kMargin = 8;
+    const int w = r.right - r.left, h = r.bottom - r.top;
+    const POINT want{std::clamp(int(mi.rcWork.right) - w - kMargin, int(mi.rcWork.left), std::max(int(mi.rcWork.left), int(mi.rcWork.right) - w)),
+                     std::clamp(int(at.y) - h - kMargin, int(mi.rcWork.top), std::max(int(mi.rcWork.top), int(mi.rcWork.bottom) - h))};
+    // The flyout slides in and lays itself out again while it animates: follow it until it stays.
+    for (int i = 0; i < 12; ++i) {
+        RECT now{};
+        if (!IsWindow(overflow) || !IsWindowVisible(overflow) || !GetWindowRect(overflow, &now))
+            return;
+        if (std::abs(now.left - want.x) <= 2 && std::abs(now.top - want.y) <= 2)
+            return;
+        if (i == 0)
+            Log(L"tray: system tray flyout moved from %ld,%ld to %ld,%ld", now.left, now.top, want.x, want.y);
+        SetWindowPos(overflow, nullptr, want.x, want.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        if (!WaitStep(nullptr, 40))
+            return;
+    }
+}
+
 } // namespace tray_detail
 
 DWORD TrayModel::LastSyntheticInput() { return g_syntheticInput; }
@@ -804,7 +837,14 @@ void TrayModel::DoubleClick(const TrayIcon& icon, bool continuation, RECT cell)
         EnqueueUrgent({false, icon, continuation ? tray::Action::DoubleContinuation : tray::Action::Double});
 }
 
-void TrayModel::OpenSystemTray() { EnqueueUrgent({false, {}, tray::Action::Left, true}); }
+void TrayModel::OpenSystemTray(POINT anchor)
+{
+    Job job;
+    job.action = tray::Action::Left;
+    job.systemTray = true;
+    job.overflowAt = anchor;
+    EnqueueUrgent(std::move(job));
+}
 
 bool TrayModel::OpenIcon(const TrayIcon& icon)
 {
