@@ -604,7 +604,9 @@ void ShowCatalogAppMenu(const AppMenuEnv& env, const CatalogApp& app, POINT pt, 
             if (equals != std::wstring::npos && entry.substr(0, equals) == app.id)
                 existing = entry.substr(equals + 1);
         }
-        extras.push_back(AppMenuExtra{Tr(L"Set Keyboard Shortcut…"),
+        // The chord already bound shows beside the entry, so the menu says what a press will do.
+        const std::wstring bindLabel = existing.empty() ? Tr(L"Set Keyboard Shortcut…") : std::wstring(Tr(L"Set Keyboard Shortcut…")) + L"  " + existing;
+        extras.push_back(AppMenuExtra{bindLabel,
                                       [server = env.server, host = env.host, app, existing] {
                                           const auto picked = AskAppHotkey(host, app.name, existing);
                                           if (!picked || !server)
