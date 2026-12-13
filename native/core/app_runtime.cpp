@@ -287,6 +287,40 @@ AppState g_app;
 AppState::AppState() = default;
 AppState::~AppState() = default;
 
+namespace {
+
+// "Quit" on a tray panel icon: Atrium itself goes through the normal exit,
+// other programs get a close request on their own top-level windows.
+void QuitTrayIcon(const TrayIcon& icon)
+{
+    const DWORD pid = icon.pid ? icon.pid : tray::RecordPid(icon.recordId);
+    if (!pid)
+        return;
+    if (pid == GetCurrentProcessId()) {
+        if (g_app.host)
+            DestroyWindow(g_app.host);
+        return;
+    }
+    struct Found {
+        DWORD pid;
+        std::vector<HWND> windows;
+    } found{pid, {}};
+    EnumWindows(
+        [](HWND window, LPARAM data) -> BOOL {
+            auto& f = *reinterpret_cast<Found*>(data);
+            DWORD owner = 0;
+            GetWindowThreadProcessId(window, &owner);
+            if (owner == f.pid && IsWindowVisible(window) && !GetWindow(window, GW_OWNER))
+                f.windows.push_back(window);
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&found));
+    for (HWND window : found.windows)
+        PostMessageW(window, WM_CLOSE, 0, 0);
+}
+
+} // namespace
+
 Bar& ActiveBar() { return *(g_app.activeBar ? g_app.activeBar : g_app.bar.get()); }
 
 Bar* WinKeyBar() { return g_app.barOn.value_or(true) ? (g_app.activeBar ? g_app.activeBar : g_app.bar.get()) : nullptr; }
@@ -546,6 +580,8 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     InitializeDesktopAgent();
     g_app.trayPanel = std::make_unique<TrayPanel>(instance, *g_app.tray);
     g_app.trayPanel->onSystemTray = OpenTray;
+    g_app.trayPanel->SetMenu(g_app.menu.get());
+    g_app.trayPanel->onQuitIcon = QuitTrayIcon;
     g_app.trayPanel->SetAttention(g_app.tasks->Snapshot(true));
     g_app.control = std::make_unique<ControlCenter>(instance);
     g_app.control->onChanged = UpdateStatus, g_app.control->onStage = SetStageManager;
