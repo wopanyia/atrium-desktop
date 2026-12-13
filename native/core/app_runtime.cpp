@@ -50,6 +50,7 @@
 #include <shellapi.h>
 
 #include <algorithm>
+#include <thread>
 #include <unordered_set>
 
 namespace atrium {
@@ -289,8 +290,39 @@ AppState::~AppState() = default;
 
 namespace {
 
-// "Quit" on a tray panel icon: Atrium itself goes through the normal exit,
-// other programs get a close request on their own top-level windows.
+// The top-level windows a program closes itself with: its own, shown or hidden (an app sent to the tray
+// — Everything, a messenger — keeps its window, hidden, and the close request is what its own Quit
+// sends), but not the helpers it talks to itself with. `shown`: one of them was in sight, so the program
+// is asking the user something rather than gone to the tray.
+struct AppWindows {
+    std::vector<HWND> windows;
+    bool shown = false;
+};
+
+AppWindows WindowsOf(DWORD pid)
+{
+    struct Found {
+        DWORD pid;
+        AppWindows found;
+    } found{pid, {}};
+    EnumWindows(
+        [](HWND window, LPARAM data) -> BOOL {
+            auto& f = *reinterpret_cast<Found*>(data);
+            DWORD owner = 0;
+            GetWindowThreadProcessId(window, &owner);
+            if (owner != f.pid || GetWindow(window, GW_OWNER) || (GetWindowLongW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW))
+                return TRUE; // not its own, a dialog of another window, or a helper it talks to itself with
+            f.found.windows.push_back(window);
+            f.found.shown = f.found.shown || IsWindowVisible(window);
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&found));
+    return found.found;
+}
+
+// "Quit" on a tray panel icon: Atrium itself goes through the normal exit, another program is asked to
+// close its windows, and — when it had none in sight, so it only hid itself — ended. On a thread of its
+// own: waiting for another program does not belong to the bar.
 void QuitTrayIcon(const TrayIcon& icon)
 {
     const DWORD pid = icon.pid ? icon.pid : tray::RecordPid(icon.recordId);
@@ -301,22 +333,30 @@ void QuitTrayIcon(const TrayIcon& icon)
             DestroyWindow(g_app.host);
         return;
     }
-    struct Found {
-        DWORD pid;
-        std::vector<HWND> windows;
-    } found{pid, {}};
-    EnumWindows(
-        [](HWND window, LPARAM data) -> BOOL {
-            auto& f = *reinterpret_cast<Found*>(data);
-            DWORD owner = 0;
-            GetWindowThreadProcessId(window, &owner);
-            if (owner == f.pid && IsWindowVisible(window) && !GetWindow(window, GW_OWNER))
-                f.windows.push_back(window);
-            return TRUE;
-        },
-        reinterpret_cast<LPARAM>(&found));
-    for (HWND window : found.windows)
-        PostMessageW(window, WM_CLOSE, 0, 0);
+    std::thread([pid] {
+        const HANDLE process = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE, FALSE, pid);
+        const AppWindows app = WindowsOf(pid);
+        for (HWND window : app.windows)
+            PostMessageW(window, WM_CLOSE, 0, 0);
+        Log(L"tray: %lu was asked to close %zu windows (%s)", pid, app.windows.size(), app.shown ? L"in sight" : L"tray only");
+        if (!process) {
+            Log(L"tray: %lu cannot be waited for (%lu)", pid, GetLastError());
+            return;
+        }
+        if (WaitForSingleObject(process, 1500) != WAIT_OBJECT_0) {
+            // Still in sight: a prompt, or a save it is waiting on — its user's to answer. Out of sight: it
+            // went to the tray instead of quitting, and this was its Quit.
+            if (WindowsOf(pid).shown)
+                Log(L"tray: %lu is still in sight, and was left as it is", pid);
+            else {
+                Log(L"tray: %lu went to the tray instead of ending; ending it", pid);
+                TerminateProcess(process, 0);
+            }
+        } else {
+            Log(L"tray: %lu quit", pid);
+        }
+        CloseHandle(process);
+    }).detach();
 }
 
 } // namespace
