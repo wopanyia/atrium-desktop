@@ -6,6 +6,16 @@ on:
         description: 'quickbuild run id to publish'
         required: true
         type: string
+      tag:
+        description: 'release tag (custom-3.3.0 is the build the user runs)'
+        required: false
+        default: 'custom-3.3.0'
+        type: string
+      prerelease:
+        description: 'true marks it a test build (a pre-release)'
+        required: false
+        default: 'false'
+        type: string
 permissions:
   contents: write
   actions: read
@@ -22,12 +32,23 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          PRERELEASE: ${{ inputs.prerelease }}
         run: |
           set -e
-          gh release delete custom-3.3.0 -y >/dev/null 2>&1 || true
-          git tag -f custom-3.3.0 >/dev/null 2>&1 || true
-          git push -f origin custom-3.3.0 >/dev/null 2>&1 || true
-          gh release create custom-3.3.0 \
-            --title "Atrium 3.3.0 - custom build" \
-            --notes "Custom build: desktop icon double-click toggle (settings persistence fixed), Launchpad app shortcut binding from the right-click menu, tray icon right-click quit, system-tray flyout placed bottom-right." \
-            release-assets/*.zip
+          gh release delete "$TAG" -y >/dev/null 2>&1 || true
+          git tag -f "$TAG" >/dev/null 2>&1 || true
+          git push -f origin "$TAG" >/dev/null 2>&1 || true
+          NOTES=$(printf '%s\n' \
+            'Custom build with three fixes, tested on the reporter s machine:' \
+            '' \
+            '- Launchpad app shortcuts: an app the user added to Launchpad (its own path) now binds and launches; the chord shows beside its menu entry.' \
+            '- Tray icon right-click Quit App: the app windows are asked to close, and a program that only hides to the tray is ended.' \
+            '- Desktop double-click to hide/show icons: the icon hit test is marshalled into Explorer (no more shell crash), and the toggle runs off the UI thread.' \
+            '' \
+            'See README-CHANGES.md in the source for the details.')
+          if [ "$PRERELEASE" = "true" ]; then
+            gh release create "$TAG" --title "Atrium 3.3.0 - $TAG (test build)" --notes "$NOTES" --prerelease release-assets/*.zip
+          else
+            gh release create "$TAG" --title "Atrium 3.3.0 - custom build" --notes "$NOTES" release-assets/*.zip
+          fi
