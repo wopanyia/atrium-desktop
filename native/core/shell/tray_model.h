@@ -99,6 +99,8 @@ std::vector<int> MatchButtons(std::vector<Found>& buttons, std::vector<Record>& 
                               ReadDiagnostics* diagnostics = nullptr);
 HWND OverflowWindow();
 bool ShowOverflow(IUIAutomation* uia, HANDLE stopEvent = nullptr);
+// Puts the hidden-icons flyout at the bottom right of the work area, its bottom above `at.y`.
+void SettleOverflow(HWND overflow, POINT at);
 bool DecodeIconSnapshotPng(const std::vector<BYTE>& bytes, IconImage& out);
 
 inline bool AllowCoreRecordAppIconResolve(bool hasDesktopAgent, PrivilegeMode mode) { return !hasDesktopAgent && mode != PrivilegeMode::ElevatedSplit; }
@@ -333,7 +335,10 @@ public:
     // A left click (Invoke) or a right click (the context menu) on `icon`.
     void Click(const TrayIcon& icon, bool right, RECT cell = {});
     void DoubleClick(const TrayIcon& icon, bool continuation = false, RECT cell = {});
-    void OpenSystemTray(); // explicit asynchronous fallback
+    // Explicit asynchronous fallback. `anchor` is the bar's tray entry on screen: the hidden-icons
+    // flyout is put at its bottom right, above the bar (Explorer puts it at the top left when the
+    // taskbar it measures is hidden). An empty anchor keeps Explorer's place.
+    void OpenSystemTray(POINT anchor = {});
     // GetLastInputInfo time of the last real pointer click sent to a tray button (0: none).
     static DWORD LastSyntheticInput();
     // True while the physical pointer right-click fallback is moving the cursor.
@@ -430,6 +435,7 @@ private:
         bool allowProgramWake = false;
         bool resolveMeta = false;
         std::vector<std::wstring> metaExes;
+        POINT overflowAt{}; // where the system tray's flyout goes; empty: Explorer's place
     };
     struct WorkerState;
     void Worker();
