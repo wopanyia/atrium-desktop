@@ -241,6 +241,7 @@ void ReadModuleSettingsJson(const json::JsonObject& o, Settings& s)
     flag(L"barReserve", s.barReserve);
     flag(L"barFullscreenHide", s.barFullscreenHide);
     flag(L"desktopIconsAvoid", s.desktopIconsAvoid);
+    flag(L"desktopDoubleClickIcons", s.desktopDoubleClickIcons);
     flag(L"hideBanners", s.hideBanners);
     flag(L"trayHost", s.trayHost);
     ReadStringArrayJson(o, L"stageExcluded", s.stageExcluded);
@@ -554,6 +555,7 @@ void WriteSystemJson(const json::JsonObject& o, const Settings& s)
     flag(L"barReserve", s.barReserve);
     flag(L"barFullscreenHide", s.barFullscreenHide);
     flag(L"desktopIconsAvoid", s.desktopIconsAvoid);
+    flag(L"desktopDoubleClickIcons", s.desktopDoubleClickIcons);
     flag(L"hideBanners", s.hideBanners);
     flag(L"trayHost", s.trayHost);
     flag(L"remoteVisible", s.remoteVisible);
