@@ -306,6 +306,7 @@ void ReadExtrasSettingsJson(const json::JsonObject& o, Settings& s)
     str(L"nowPlayingRhythm", s.nowPlayingRhythm);
     str(L"nowPlayingAppMode", s.nowPlayingAppMode);
     ReadStringArrayJson(o, L"nowPlayingApps", s.nowPlayingApps);
+    ReadStringArrayJson(o, L"launchpadHotkeys", s.launchpadHotkeys);
     flag(L"showFolderStacks", s.showFolderStacks);
     str(L"folderStackLayout", s.folderStackLayout);
     if (o.HasKey(L"folderStackMax") && o.GetNamedValue(L"folderStackMax").ValueType() == json::JsonValueType::Number) {
@@ -466,6 +467,7 @@ void WriteExtrasJson(const json::JsonObject& o, const Settings& s)
     str(L"nowPlayingRhythm", s.nowPlayingRhythm);
     str(L"nowPlayingAppMode", s.nowPlayingAppMode);
     WriteStringArrayJson(o, L"nowPlayingApps", s.nowPlayingApps);
+    WriteStringArrayJson(o, L"launchpadHotkeys", s.launchpadHotkeys);
     flag(L"showFolderStacks", s.showFolderStacks);
     str(L"folderStackLayout", s.folderStackLayout);
     o.SetNamedValue(L"folderStackMax", json::JsonValue::CreateNumberValue(s.folderStackMax));
@@ -597,6 +599,14 @@ void NormalizeLaunchers(Settings& s)
         s.launchpadShortcut = L"alt+backquote";
     if (s.spotlightShortcut != L"ctrl+space" && s.spotlightShortcut != L"off")
         s.spotlightShortcut = L"alt+space";
+    // The app chords: an entry that is not "id=chord" is dropped (AppHotkeys::Set would match nothing
+    // with it anyway), and the list is capped as the settings app's lists are.
+    std::erase_if(s.launchpadHotkeys, [](const std::wstring& entry) {
+        const size_t equals = entry.find(L'=');
+        return equals == std::wstring::npos || equals == 0 || equals + 1 >= entry.size();
+    });
+    if (s.launchpadHotkeys.size() > 64)
+        s.launchpadHotkeys.resize(64);
 }
 
 void NormalizeWidgetSettings(Settings& s)
