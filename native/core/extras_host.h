@@ -23,6 +23,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace atrium {
@@ -74,6 +75,10 @@ private:
     // And for the chords that open the Launchpad's apps (launchpadHotkeys, shell/app_hotkeys.h).
     static bool AppHotkeyKey(void* context, DWORD vk, DWORD scan, bool extended, bool down, bool injected, ULONG_PTR extraInfo);
     void ApplyAppHotkeys(const Settings& s); // the settings' chords on the keyboard hook
+    void ApplyAppHotkeys(const std::vector<std::wstring>& entries); // and again, once the catalog holds more
+    // A Launchpad id as the chords name it: the catalog's apps, Windows' own places, or a file of the
+    // user's own (a folder of shortcuts Launchpad was given).
+    std::optional<CatalogApp> ResolveCatalogApp(std::wstring_view id) const;
     void ToggleLaunchpad(); // its shortcut: open on the display under the pointer, or close
     void ApplyLaunchpadShortcut(const Settings& s); // on the keyboard hook while Launchpad and its shortcut are on
     static HWND CreateHost(HINSTANCE instance, ExtrasHost* self);
@@ -103,6 +108,7 @@ private:
     int appHotkeyHook_ = 0;                   // KeyboardHook's token while any chord is bound
     std::atomic<bool> appHotkeyHeld_{false};  // a chord's key is down: its repeats are swallowed
     AppHotkeys appHotkeys_;                   // what each chord opens (read on the hook thread)
+    std::vector<std::wstring> hotkeyEntries_; // the settings' "id=chord" list, to resolve again after a catalog change
     std::mutex pendingMu_;                    // the app a chord chose, for the UI thread to start
     std::optional<CatalogApp> pendingApp_;
     std::unique_ptr<MediaSessionWatcher> media_;
