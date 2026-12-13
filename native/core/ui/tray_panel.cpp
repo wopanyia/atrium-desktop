@@ -546,8 +546,12 @@ void TrayPanel::ActivateIcon(const TrayIcon& selected, RECT cell, bool right)
                         std::abs(at.y - lastAt_.y) <= GetSystemMetrics(SM_CYDOUBLECLK) / 2;
     if (second) {
         model_.DoubleClick(selected, true, cell), lastClick_.reset(), Close();
+        if (onOpenIcon)
+            onOpenIcon(selected); // a double click is the same way in, twice
     } else {
         model_.Click(selected, false, cell);
+        if (onOpenIcon)
+            onOpenIcon(selected); // the app got its click; the core makes sure it is in front
         lastClick_ = selected, lastAt_ = at, lastWhen_ = GetTickCount64();
         SetTimer(surface_.Hwnd(), kClickTimer, GetDoubleClickTime(), nullptr);
     }
