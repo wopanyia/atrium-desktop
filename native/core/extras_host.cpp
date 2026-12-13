@@ -18,6 +18,8 @@ constexpr UINT WM_STACKS_READY = WM_APP + 2;
 constexpr UINT WM_MEDIA_WAKE = WM_APP + 3;
 constexpr UINT WM_SPOTLIGHT = WM_APP + 4; // its shortcut, from the hook thread
 constexpr UINT WM_LAUNCHPAD_KEY = WM_APP + 5; // Launchpad's shortcut, from the hook thread
+constexpr UINT WM_APP_HOTKEY = WM_APP + 6;    // an app's chord, from the hook thread: pendingApp_
+constexpr UINT WM_DESKTOP_CLICK = WM_APP + 7; // a button went down anywhere, from the hook thread
 constexpr wchar_t kWindowClass[] = L"AtriumExtras";
 
 // nowPlayingMotion as the bars' reach.
@@ -70,6 +72,21 @@ LRESULT CALLBACK ExtrasHost::Proc(HWND h, UINT m, WPARAM w, LPARAM l)
         self->ToggleLaunchpad();
         return 0;
     }
+    if (self && m == WM_APP_HOTKEY) {
+        std::optional<CatalogApp> app;
+        {
+            std::lock_guard lock(self->pendingMu_);
+            app = std::exchange(self->pendingApp_, std::nullopt);
+        }
+        if (app && !AppCatalog::Launch(*app))
+            Log(L"hotkey: could not open %s", app->name.c_str());
+        return 0;
+    }
+    if (self && m == WM_DESKTOP_CLICK) {
+        if (w == WM_LBUTTONDOWN)
+            self->desktopClicks_.OnClick(ScreenPointFromLParam(l));
+        return 0;
+    }
     if (self && m == WM_MEDIA_WAKE) {
         self->wakeQueued_->store(false, std::memory_order_release);
         self->WakeMusic();
@@ -86,7 +103,8 @@ ExtrasHost::ExtrasHost(HINSTANCE instance, AppCatalog& catalog, ForEachBar forBa
       card_(instance),
       stackModel_(host_, WM_STACKS_READY),
       stacks_(instance, stackModel_),
-      spotlight_(instance, catalog)
+      spotlight_(instance, catalog),
+      catalog_(catalog)
 {
     card_.SetFeed(feed_);
     card_.onCommand = [this](MediaCommand command, int64_t positionUs) {
@@ -110,6 +128,9 @@ ExtrasHost::~ExtrasHost()
         KeyboardHook::Instance().Remove(std::exchange(spotlightHook_, 0));
     if (launchpadHook_ > 0)
         KeyboardHook::Instance().Remove(std::exchange(launchpadHook_, 0));
+    if (appHotkeyHook_ > 0)
+        KeyboardHook::Instance().Remove(std::exchange(appHotkeyHook_, 0));
+    desktopClicks_.Set(false, nullptr, 0); // the mouse watcher outlives this object otherwise
     Shutdown();
     if (host_) {
         SetWindowLongPtrW(host_, GWLP_USERDATA, 0);
@@ -176,6 +197,8 @@ void ExtrasHost::Apply(const Settings& s, float radius)
         launchpad_.Close(false);
     PrewarmLaunchpad();
     ApplyLaunchpadShortcut(s);
+    ApplyAppHotkeys(s);
+    desktopClicks_.Set(s.desktopDoubleClickIcons, host_, WM_DESKTOP_CLICK);
     ApplySpotlight(s, radius);
     card_.SetRadius(radius);
     launchpad_.SetRadius(radius);
@@ -403,6 +426,46 @@ void ExtrasHost::ApplyLaunchpadShortcut(const Settings& s)
         launchpadHook_ = KeyboardHook::Instance().Add(&ExtrasHost::LaunchpadKey, this);
     else if (launchpadKeys_ == 0 && launchpadHook_ > 0)
         KeyboardHook::Instance().Remove(std::exchange(launchpadHook_, 0));
+}
+
+void ExtrasHost::ApplyAppHotkeys(const Settings& s)
+{
+    appHotkeys_.Set(s.launchpadHotkeys, catalog_);
+    if (!appHotkeys_.Empty() && appHotkeyHook_ <= 0)
+        appHotkeyHook_ = KeyboardHook::Instance().Add(&ExtrasHost::AppHotkeyKey, this);
+    else if (appHotkeys_.Empty() && appHotkeyHook_ > 0)
+        KeyboardHook::Instance().Remove(std::exchange(appHotkeyHook_, 0));
+}
+
+bool ExtrasHost::AppHotkeyKey(void* context, DWORD vk, DWORD, bool, bool down, bool injected, ULONG_PTR extraInfo)
+{
+    auto* self = static_cast<ExtrasHost*>(context);
+    if (injected || extraInfo == kAtriumSyntheticKey)
+        return false; // Atrium's own keys, and those of anything replaying them, are not the user's
+    if (!down) {
+        self->appHotkeyHeld_ = false;
+        return false;
+    }
+    // A modifier on its own is never a binding (the chord's key is a letter, a digit or F1-F24), so it
+    // falls through: the hook sees every key, and only the chord's own takes one.
+    CatalogApp app;
+    if (!self->appHotkeys_.Match(vk, HotkeyModifiersDown(), app))
+        return false;
+    if (self->appHotkeyHeld_.exchange(true))
+        return true; // the key repeating while it is held
+    {
+        std::lock_guard lock(self->pendingMu_);
+        self->pendingApp_ = std::move(app);
+    }
+    // As Launchpad's shortcut does it: a key nobody uses goes by before the modifiers come up, so the
+    // window in front does not read the chord as an Alt menu of its own.
+    INPUT swallow[2]{};
+    for (INPUT& key : swallow)
+        key.type = INPUT_KEYBOARD, key.ki.wVk = 0xE8, key.ki.dwExtraInfo = kAtriumSyntheticKey;
+    swallow[1].ki.dwFlags = KEYEVENTF_KEYUP;
+    SendInput(2, swallow, sizeof(INPUT));
+    PostMessageW(self->host_, WM_APP_HOTKEY, 0, 0); // started on the UI thread: a slow start holds no key
+    return true;                                   // the chord is the app's; the window in front does not see it
 }
 
 bool ExtrasHost::LaunchpadKey(void* context, DWORD vk, DWORD, bool, bool down, bool, ULONG_PTR extraInfo)
