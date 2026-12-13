@@ -68,6 +68,9 @@ public:
     // instead of forwarding straight to the app. Quit is handled by the core.
     void SetMenu(GlassMenu* menu) { menu_ = menu; }
     std::function<void(const TrayIcon&)> onQuitIcon;
+    // A left click on an icon is a way into its program: the click is forwarded as the system tray
+    // would, and the core brings the program up (its window, or itself when it shows none).
+    std::function<void(const TrayIcon&)> onOpenIcon;
 
 private:
     enum class SessionMode { None, Menu, Hover };
