@@ -80,6 +80,9 @@ internal sealed partial class BarSettings
     public string LaunchpadLayout { get; set; } = "window"; // window | fullscreen
     public string LaunchpadShortcut { get; set; } = "alt+backquote"; // alt+backquote (Alt+`) | alt+l | off
     public bool LaunchpadHideLabels { get; set; }      // hide app/folder names under Launchpad tiles
+    // The chords that open the Launchpad's apps, one an app: "id=chord" (Ctrl+Alt+1, F7). A bare key is
+    // only F1-F24 and Alt+F4 stays Windows's; an entry that names no app matches nothing.
+    public List<string> LaunchpadHotkeys { get; set; } = [];
     public bool Spotlight { get; set; } = true;            // Spotlight: apps, settings, files and folders
     public bool ShowSpotlight { get; set; } = true;
     public bool SpotlightOnTaskbar => Spotlight && ShowSpotlight;
@@ -102,6 +105,7 @@ internal sealed partial class BarSettings
     public bool BarReserve { get; set; } = true;        // always shown: the bar keeps its strip, maximized windows end before it
     public bool BarFullscreenHide { get; set; } = true; // always shown: a full-screen app in front (a video, F11) has the screen
     public bool DesktopIconsAvoid { get; set; }         // desktop icons where the bar may be move to the next free places
+    public bool DesktopDoubleClickIcons { get; set; }   // a double click on the desktop's empty space shows or hides its icons
     public string BarEdge { get; set; } = "bottom"; // bottom | top | left | right
     public string StatusStyle { get; set; } = "ring"; // ring | icons (network, volume, battery as on the Windows taskbar)
     public bool MenuBar { get; set; }                        // the menu bar at the top of the main display
@@ -259,6 +263,7 @@ internal sealed partial class BarSettings
         copy.StageExcluded = [.. StageExcluded];
         copy.NowPlayingApps = [.. NowPlayingApps];
         copy.FolderStacks = [.. FolderStacks];
+        copy.LaunchpadHotkeys = [.. LaunchpadHotkeys];
         copy.FolderStackFiles = [.. FolderStackFiles];
         copy.ControlRows = [.. ControlRows];
         copy.MenuBarItems = [.. MenuBarItems];
@@ -285,6 +290,7 @@ internal sealed partial class BarSettings
         ShowRunning == o.ShowRunning && ShowLaunchpad == o.ShowLaunchpad &&
         LaunchpadMaterial == o.LaunchpadMaterial && LaunchpadLayout == o.LaunchpadLayout &&
         LaunchpadShortcut == o.LaunchpadShortcut && LaunchpadHideLabels == o.LaunchpadHideLabels &&
+        LaunchpadHotkeys.SequenceEqual(o.LaunchpadHotkeys) &&
         Spotlight == o.Spotlight && ShowSpotlight == o.ShowSpotlight && SpotlightShortcut == o.SpotlightShortcut &&
         ShowNowPlaying == o.ShowNowPlaying &&
         NowPlayingShowPaused == o.NowPlayingShowPaused && NowPlayingMotion == o.NowPlayingMotion && NowPlayingRhythm == o.NowPlayingRhythm &&
@@ -295,7 +301,7 @@ internal sealed partial class BarSettings
         FolderStackFiles.SequenceEqual(o.FolderStackFiles, StringComparer.OrdinalIgnoreCase) &&
         TextColor == o.TextColor && Language == o.Language && AutoHide == o.AutoHide &&
         BarDodge == o.BarDodge && BarReserve == o.BarReserve && BarFullscreenHide == o.BarFullscreenHide &&
-        DesktopIconsAvoid == o.DesktopIconsAvoid &&
+        DesktopIconsAvoid == o.DesktopIconsAvoid && DesktopDoubleClickIcons == o.DesktopDoubleClickIcons &&
         BarEdge == o.BarEdge && StatusStyle == o.StatusStyle && MenuBar == o.MenuBar && MenuBarStyle == o.MenuBarStyle &&
         MenuBarItems.SequenceEqual(o.MenuBarItems) && MenuBarApps.SequenceEqual(o.MenuBarApps) &&
         ControlRows.SequenceEqual(o.ControlRows) && ControlButtonSize == o.ControlButtonSize && NotifyTimeout == o.NotifyTimeout &&
