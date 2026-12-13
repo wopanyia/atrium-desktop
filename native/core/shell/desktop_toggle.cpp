@@ -17,6 +17,8 @@ namespace {
 
 // The shell's own "show desktop icons" command, as the desktop's View menu sends it (0x7402).
 constexpr WPARAM kToggleDesktopIcons = 0x7402;
+// The list view's own hit test: the item under a point of its client area, -1 for none.
+constexpr UINT kListViewHitTest = LVM_FIRST + 18; // LVM_HITTEST
 // How long a toggle is waited for when it is logged, and the least time between two of them.
 constexpr DWORD kSettleMs = 900, kSettleStepMs = 25, kMinToggleGapMs = 400;
 
@@ -72,10 +74,8 @@ void ToggleIfEmpty(POINT screen)
 HWND DesktopIconView()
 {
     const HWND view = CachedDefView();
-    if (!view)
-        return nullptr;
-    const HWND list = FindWindowExW(view, nullptr, L"SysListView32", nullptr);
-    return list ? list : view;
+    // The list the icons are items of; the view without it answers no hit test, so none is asked.
+    return view ? FindWindowExW(view, nullptr, L"SysListView32", nullptr) : nullptr;
 }
 
 bool DesktopIconsHidden()
@@ -116,15 +116,17 @@ std::optional<bool> DesktopPointHoldsIcon(POINT screen)
     }
     LVHITTESTINFO hit{};
     hit.pt = client;
-    bool answered = WriteProcessMemory(process, buffer, &hit, sizeof(hit), nullptr) != FALSE;
+    const BOOL written = WriteProcessMemory(process, buffer, &hit, sizeof(hit), nullptr);
     DWORD_PTR result = 0;
-    if (answered)
-        answered = SendMessageTimeoutW(list, LVM_HITTEST, 0, reinterpret_cast<LPARAM>(buffer), SMTO_ABORTIFHUNG, 400, &result) != 0;
-    if (answered)
-        answered = ReadProcessMemory(process, buffer, &hit, sizeof(hit), nullptr) != FALSE;
+    LRESULT sent = 0;
+    if (written)
+        sent = SendMessageTimeoutW(list, kListViewHitTest, 0, reinterpret_cast<LPARAM>(buffer), SMTO_ABORTIFHUNG, 400, &result);
+    BOOL read = FALSE;
+    if (sent)
+        read = ReadProcessMemory(process, buffer, &hit, sizeof(hit), nullptr);
     VirtualFreeEx(process, buffer, 0, MEM_RELEASE);
     CloseHandle(process);
-    if (!answered) {
+    if (!written || !sent || !read) {
         Log(L"desktop: the icon view did not answer the hit test");
         return std::nullopt;
     }
