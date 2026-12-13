@@ -376,6 +376,10 @@ HWND AppFaceWindow(DWORD pid)
             GetWindowThreadProcessId(window, &owner);
             if (owner != f.pid || GetWindow(window, GW_OWNER))
                 return TRUE; // not its own, or a dialog of another window
+            // A face of its own: a title and a frame. The rest — a tray button's window, an event target,
+            // a message-only host — would come up as an empty box, so it is never the one brought up.
+            if (GetWindowTextLengthW(window) == 0 || (GetWindowLongW(window, GWL_STYLE) & WS_CAPTION) != WS_CAPTION)
+                return TRUE;
             RECT r{};
             if (!GetWindowRect(window, &r) || r.right <= r.left || r.bottom <= r.top)
                 return TRUE; // no face of its own
@@ -385,7 +389,7 @@ HWND AppFaceWindow(DWORD pid)
                     f.shownArea = area;
                     f.shown = window;
                 }
-            } else if (area > f.hiddenArea && (GetWindowLongW(window, GWL_STYLE) & WS_CAPTION) == WS_CAPTION && GetWindowTextLengthW(window) > 0) {
+            } else if (area > f.hiddenArea) {
                 f.hiddenArea = area; // a window of its own, kept while its app sits in the tray
                 f.hidden = window;
             }
