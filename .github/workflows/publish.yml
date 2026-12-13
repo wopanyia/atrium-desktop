@@ -1,6 +1,11 @@
 name: publish
 on:
   workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'quickbuild run id to publish'
+        required: true
+        type: string
 permissions:
   contents: write
   actions: read
@@ -13,7 +18,7 @@ jobs:
       - name: Download the built package
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download 49079189443 -n Atrium-win-x64 -D release-assets
+        run: gh run download ${{ inputs.run_id }} -n Atrium-win-x64 -D release-assets
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -24,5 +29,5 @@ jobs:
           git push -f origin custom-3.3.0 >/dev/null 2>&1 || true
           gh release create custom-3.3.0 \
             --title "Atrium 3.3.0 - custom build" \
-            --notes "Custom build: desktop icon double-click toggle, Launchpad app hotkeys, system-tray flyout placed bottom-right." \
+            --notes "Custom build: desktop icon double-click toggle (settings persistence fixed), Launchpad app shortcut binding from the right-click menu, tray icon right-click quit, system-tray flyout placed bottom-right." \
             release-assets/*.zip
