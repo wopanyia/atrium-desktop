@@ -73,7 +73,7 @@
 | `launchpadLayout` | string | `window` / `fullscreen` | `window` | 启动台的样子：屏幕中间的一个窗口；或像 macOS 那样铺满整个屏幕（跟随任务栏时是一层模糊桌面的玻璃，原色时再加黑色蒙版），图标更大 |
 | `launchpadShortcut` | string | `alt+backquote`（Alt+`，Esc 下面那个键）/ `alt+l` / `off` | `alt+backquote` | 打开（再按一次关闭）启动台的快捷键，在指针所在的显示器上打开；两个都是两键组合，不和 Windows、中文输入法和聚焦搜索（Alt+Space / Ctrl+Space）的快捷键重叠（日文输入法在美式键盘上用 Alt+` 切换全半角，这时可改用 Alt+L）；`off` 时只能从任务栏的启动台图标打开 |
 | `launchpadHideLabels` | bool | | false | 隐藏启动台图标下方的应用和文件夹名称（悬停时在浮标中显示） |
-| `launchpadHotkeys` | string[] | | [] | 启动台应用的全局快捷键，每条一个应用：`"id=快捷键"`，`id` 是应用目录里的标识（AUMID 或快捷方式完整路径），快捷键写作 `F7` 或 `Ctrl+Alt+1`（全角 `＋` 也认）。单个键只接受 F1-F24（否则会抢掉正常打字），Alt+F4 留给 Windows；修饰键写重复、键名不认识、指不到应用的一条不生效，也不报错。同一个快捷键写两条时最后一条为准，上限 64 条。读取在键盘钩子线程上（只做一次查表），启动交给界面线程，所以一次慢启动不会卡住按键 |
+| `launchpadHotkeys` | string[] | | [] | 启动台应用的全局快捷键，每条一个应用：`"id=快捷键"`，`id` 是应用目录里的标识（AUMID 或快捷方式完整路径），快捷键写作 `F7` 或 `Ctrl+Alt+1`（全角 `＋` 也认）。单个键只接受 F1-F24（否则会抢掉正常打字），Alt+F4 留给 Windows；修饰键写重复、键名不认识、指不到应用的一条不生效，也不报错。同一个快捷键写两条时最后一条为准，上限 64 条。读取在键盘钩子线程上（只做一次查表），启动交给界面线程，所以一次慢启动不会卡住按键。启动台里右键任意应用 →「设置快捷键…」即可绑定或清除，写入后即时生效、无需重启；也可以直接编辑本文件 |
 | `spotlight` | bool | | true | 聚焦搜索（仿 macOS Spotlight）：屏幕上方一条玻璃搜索框，输入即可找到应用、Windows 设置与工具，以及文件和文件夹（个人文件夹；装有增强搜索服务 AtriumIndexer 时为所有本地磁盘，该服务不属于设置项） |
 | `showSpotlight` | bool | | true | 在任务栏显示聚焦搜索。`spotlight` 总开关关闭时，任务栏、菜单栏和快捷键均停用，保留各自偏好。 |
 | `spotlightShortcut` | string | `alt+space` / `ctrl+space` / `off` | `alt+space` | 开启聚焦搜索后，快捷键可独立于两个图标使用。`off` 仅关闭快捷键。 |
