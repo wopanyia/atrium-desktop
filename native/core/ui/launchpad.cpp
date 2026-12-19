@@ -68,7 +68,7 @@ void Launchpad::Open(RECT work, HWND previous)
     layout_ = LoadLaunchpadLayout();
     if (!layout_.categoriesInitialized)
         layout_.categories = DefaultLaunchpadCategories();
-    activeCategory_ = kAllCategoryId;
+    activeCategory_ = DefaultActiveCategory();
     pickCategory_.clear();
     picked_.clear();
     pickedBefore_.clear();
@@ -213,7 +213,7 @@ void Launchpad::Prewarm(RECT work)
     layout_ = LoadLaunchpadLayout();
     if (!layout_.categoriesInitialized)
         layout_.categories = DefaultLaunchpadCategories();
-    activeCategory_ = kAllCategoryId;
+    activeCategory_ = DefaultActiveCategory();
     BuildStartFolderMap();
     apps_ = LaunchableApps();
     Split();
@@ -410,8 +410,10 @@ void Launchpad::Split()
     customFolders_.clear();
     customFolderNames_.clear();
     const LaunchpadCategory* cat = ActiveCategory();
-    if (activeCategory_ != kAllCategoryId && !cat)
-        activeCategory_ = kAllCategoryId;
+    if (activeCategory_ != kAllCategoryId && !cat) {
+        activeCategory_ = DefaultActiveCategory();
+        cat = ActiveCategory();
+    }
     std::map<std::wstring, const CatalogApp*> byId;
     for (const CatalogApp& app : apps_)
         if (!Hidden(app.id) && (!cat || AppInLaunchpadCategory(app, StartFolderFor(app.id), *cat)))

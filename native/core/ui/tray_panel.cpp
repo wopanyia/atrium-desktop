@@ -148,7 +148,8 @@ void TrayPanel::Open(RECT anchor, RECT bar, HWND previous)
     hover_.clear(), pressed_.clear(), hoverAnim_.clear(), openedMs_ = ClockMs();
     model_.Refresh();
     model_.SetHostPlaces(anchor);
-    SetTimer(surface_.Hwnd(), kRefreshTimer, 1500, nullptr);
+    // Poll while the panel is up: programs open and quit, and their icons must follow within a beat.
+    SetTimer(surface_.Hwnd(), kRefreshTimer, 800, nullptr);
     Place();
     if (!mouseWatcherToken_)
         if (HWND hwnd = surface_.Hwnd())
@@ -226,6 +227,20 @@ void TrayPanel::Refresh()
                 ShowTip();
         } else
             HideTip();
+    }
+}
+
+void TrayPanel::Forget(const TrayIcon& icon)
+{
+    const std::wstring key = tray_detail::RuntimeKey(icon.runtimeId, icon.recordId, icon.tip);
+    std::erase_if(icons_, [&](const TrayIcon& i) { return tray_detail::RuntimeKey(i.runtimeId, i.recordId, i.tip) == key; });
+    hover_.clear();
+    pressed_.clear();
+    HideTip();
+    model_.ForgetIcon(icon);
+    if (surface_.Visible()) {
+        Place();
+        surface_.Invalidate();
     }
 }
 
@@ -516,7 +531,9 @@ void TrayPanel::ActivateIcon(const TrayIcon& selected, RECT cell, bool right)
             menu_->Open(std::move(entries), at, MenuPlace::Below,
                         [this, selected, cell, at, menuPid](int cmd) {
                             if (cmd == 1) {
-                                onQuitIcon(selected);
+                                Forget(selected); // gone from the panel now, not when Explorer gets round to it
+                                if (onQuitIcon)
+                                    onQuitIcon(selected);
                                 return;
                             }
                             if (cmd != 2)

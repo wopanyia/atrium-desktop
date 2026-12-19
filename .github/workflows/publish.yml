@@ -40,11 +40,10 @@ jobs:
           git tag -f "$TAG" >/dev/null 2>&1 || true
           git push -f origin "$TAG" >/dev/null 2>&1 || true
           NOTES=$(printf '%s\n' \
-            'Custom build with three fixes:' \
+            'Custom build with two fixes:' \
             '' \
-            '- Tray icon right-click Quit: works for classic tray icons that carry no process id (the program is found by its exe path and its processes are asked to close, then ended if it only hid to the tray).' \
-            '- Launchpad: the All pill now sits at the right end by default, and its position can be moved with Move left / Move right from its right-click menu.' \
-            '- Launchpad: folders can be added as tiles (Add folder... in the background / All menu); a click opens the folder in File Explorer, right-click offers Open and Remove from Launchpad.' \
+            '- Tray panel follows programs promptly: an icon whose program exited (or that was quit from the panel menu) is hidden at once instead of lingering as a dead tile from Explorer'\''s stale toolbar, and the panel polls every 0.8 s while open.' \
+            '- Launchpad opens on the first category on the left (e.g. Tools); "All" is no longer the default view. "All" still sits at the right end and can be moved anywhere.' \
             '' \
             'See README-CHANGES.md for the details.')
           if [ "$PRERELEASE" = "true" ]; then

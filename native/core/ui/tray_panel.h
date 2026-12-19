@@ -51,6 +51,9 @@ public:
     bool MenuSessionActive() const { return sessionMode_ != SessionMode::None; }
     ULONGLONG LastClosed() const { return lastClosed_; }
     void Refresh(); // the model has a new list
+    // Drop an icon at once (the user quit it from the panel): the panel shrinks now and the model hides
+    // the stale Explorer button until it really disappears.
+    void Forget(const TrayIcon& icon);
     void SetAttention(const std::vector<TaskItem>& tasks);
     // An icon waits for its app's attention: it flashes, or its app's window asks (a new message).
     bool HasAttention(const TrayIcon& icon) const;

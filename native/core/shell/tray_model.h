@@ -29,6 +29,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <utility>
@@ -68,6 +69,21 @@ struct TrayIcon {
 };
 
 namespace tray_detail {
+// A tray button's identity across refreshes: Explorer's UIA runtime id (or its record id / tip).
+inline std::wstring RuntimeKey(const std::vector<int>& runtimeId, const std::wstring& recordId, const std::wstring& tip)
+{
+    if (!recordId.empty())
+        return L"r:" + recordId;
+    if (!runtimeId.empty()) {
+        std::wstring key = L"u:";
+        for (int value : runtimeId) {
+            key += std::to_wstring(value);
+            key += L'.';
+        }
+        return key;
+    }
+    return L"t:" + FoldCase(tip);
+}
 struct Found {
     winrt::com_ptr<IUnknown> element;
     HWND host = nullptr;    // the XAML button's top-level window: the taskbar or the overflow popup
@@ -96,7 +112,7 @@ bool WaitStep(HANDLE stopEvent, DWORD ms);
 tray::ShellSession ReadShellSession();
 std::vector<Found> FindButtons(IUIAutomation* uia, bool& available);
 std::vector<int> MatchButtons(std::vector<Found>& buttons, std::vector<Record>& records, bool& ordered, const std::vector<PinnedApp>& apps = {},
-                              ReadDiagnostics* diagnostics = nullptr);
+                              ReadDiagnostics* diagnostics = nullptr, std::set<std::wstring>* runningExes = nullptr);
 HWND OverflowWindow();
 bool ShowOverflow(IUIAutomation* uia, HANDLE stopEvent = nullptr);
 // Puts the hidden-icons flyout at the bottom right of the work area, its bottom above `at.y`.
@@ -317,6 +333,9 @@ public:
     TrayModel& operator=(const TrayModel&) = delete;
 
     void Refresh(); // asynchronous
+    // The user quit this icon from the panel: hide it at once instead of waiting for Explorer's tray
+    // toolbar to drop the button (which never happens for a program killed without NIM_DELETE).
+    void ForgetIcon(const TrayIcon& icon);
     std::vector<TrayIcon> Icons() const
     {
         std::lock_guard g(mutex_);
@@ -466,6 +485,9 @@ private:
     mutable std::map<std::wstring, std::pair<std::wstring, std::wstring>> hostNames_; // FileDescription and ProductName, for icons without a tooltip
     // Windows' order of the icons by "guid:{...}", "uid:<exe>|<uid>" and "exe:<exe>" (the first of the program).
     std::map<std::wstring, size_t> windowsOrder_;
+    // Tray buttons the user quit from the panel, by runtime key -> tick when forgotten. The worker hides
+    // them from the snapshot before Explorer gets around to removing their (stale) toolbar button.
+    std::map<std::wstring, ULONGLONG> forgotten_;
     tray::ShellSession lastReconcileSession_; // worker: what the last "reconcile" line said
     size_t lastReconcileRecords_ = 0, lastReconcileLive_ = 0;
 };

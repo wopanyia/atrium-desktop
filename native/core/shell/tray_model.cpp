@@ -338,12 +338,15 @@ std::map<std::wstring, size_t> BuildWindowsOrder(const std::vector<tray_detail::
 }
 
 void LogTrayRefresh(bool changed, size_t iconCount, int recognised, bool ordered, const std::vector<tray_detail::Found>& buttons,
-                    const std::vector<tray_detail::Record>& records, const std::vector<int>& match, ULONGLONG elapsedMs, ULONGLONG readMs, bool available)
+                    const std::vector<tray_detail::Record>& records, const std::vector<int>& match, ULONGLONG elapsedMs, ULONGLONG readMs, bool available,
+                    int staleCount = 0)
 {
     const bool classic = std::ranges::any_of(buttons, [](const tray_detail::Found& f) { return f.toolbar != nullptr; });
     if (changed) {
         Log(L"tray: %zu icons (%d recognised %s%s) in %llu ms%s", iconCount, recognised, ordered ? L"in Windows' order" : L"by name",
             classic ? L", classic tray" : L"", elapsedMs, available ? L"" : L", the shell's tray was not found");
+        if (staleCount > 0)
+            Log(L"tray: left out %d leftover tray button(s) whose program has exited or was quit from the panel", staleCount);
         for (size_t b = 0; b < buttons.size(); ++b)
             Log(L"tray: item=%zu source=%s match=%s promoted=%d index=%d identity=%s tip='%s' exe='%s'", b, buttons[b].element ? L"uia" : L"record",
                 tray::MethodName(buttons[b].method), buttons[b].promoted, buttons[b].index, buttons[b].recordId.c_str(), tray::Title(buttons[b].tip).c_str(),
@@ -440,10 +443,18 @@ void AppendUnmatchedButtonPrograms(const std::vector<tray::Record>& rs, const tr
 } // namespace
 
 std::vector<int> MatchButtons(std::vector<Found>& buttons, std::vector<Record>& records, bool& ordered, const std::vector<PinnedApp>& apps,
-                              ReadDiagnostics* diagnostics)
+                              ReadDiagnostics* diagnostics, std::set<std::wstring>* runningExes)
 {
     records = ReadRecords(ordered);
     const auto running = RunningPrograms();
+    if (runningExes) {
+        runningExes->clear();
+        for (const auto& entry : running) {
+            const std::wstring& path = entry.first;
+            if (!path.empty() && path[0] != L'|')
+                runningExes->insert(path);
+        }
+    }
     std::map<std::wstring, std::vector<std::wstring>> labels;
     for (const auto& app : apps)
         if (!app.path.empty() && !app.name.empty())
@@ -597,6 +608,29 @@ void TrayModel::Refresh()
     cv_.notify_all();
 }
 
+void TrayModel::ForgetIcon(const TrayIcon& icon)
+{
+    const std::wstring key = tray_detail::RuntimeKey(icon.runtimeId, icon.recordId, icon.tip);
+    bool changed = false;
+    {
+        std::lock_guard g(mutex_);
+        if (forgotten_.size() > 64)
+            forgotten_.clear();
+        forgotten_[key] = GetTickCount64();
+        if (snapshot_) {
+            auto next = std::make_shared<std::vector<TrayIcon>>(*snapshot_);
+            const size_t before = next->size();
+            std::erase_if(*next, [&](const TrayIcon& i) { return tray_detail::RuntimeKey(i.runtimeId, i.recordId, i.tip) == key; });
+            if (next->size() != before) {
+                snapshot_ = std::move(next);
+                changed = true;
+            }
+        }
+    }
+    if (changed && notify_)
+        PostMessageW(notify_, msg_, 0, 0);
+}
+
 void TrayModel::SetHosting(bool on)
 {
     std::unique_ptr<TrayHost> host;
@@ -710,6 +744,14 @@ struct TrayModel::WorkerState {
     tray::ShellSession recoverySession;
     bool recoveryStarted = false;
     unsigned retries = 0;
+    // Tray buttons matched to a live program, by runtime key: their last exe and tip. Explorer's classic
+    // toolbar keeps the button of a program that exited (killed without removing its icon, and never
+    // refreshed while the hidden overflow stays closed), so a button that used to be a program and is no
+    // longer matched to one is left out of the snapshot instead of showing as a dead tile.
+    struct SeenButton {
+        std::wstring exe, tip;
+    };
+    std::map<std::wstring, SeenButton> seenButtons;
 };
 
 bool TrayModel::DequeueWorkerJob(WorkerState& ws, Job& job)
@@ -733,7 +775,8 @@ void TrayModel::RunRefreshJob(WorkerState& ws, const tray::ShellSession& session
     const auto appNames = appNames_ ? appNames_() : std::vector<PinnedApp>{};
     std::vector<tray_detail::Record> records;
     tray_detail::ReadDiagnostics diagnostics;
-    std::vector<int> match = tray_detail::MatchButtons(buttons, records, ordered, appNames, &diagnostics);
+    std::set<std::wstring> runningExes;
+    std::vector<int> match = tray_detail::MatchButtons(buttons, records, ordered, appNames, &diagnostics, &runningExes);
     if (session != tray_detail::ReadShellSession()) {
         Log(L"tray: discarded refresh spanning shell replacement");
         Refresh();
@@ -741,14 +784,23 @@ void TrayModel::RunRefreshJob(WorkerState& ws, const tray::ShellSession& session
     }
     if (!session.Valid())
         buttons.clear(), match.clear(), available = false;
+    const ULONGLONG nowTick = GetTickCount64();
+    std::map<std::wstring, ULONGLONG> forgotten;
+    {
+        std::lock_guard g(mutex_);
+        forgotten = forgotten_;
+    }
     const bool allowAppIcon = tray_detail::AllowCoreRecordAppIconResolve(desktopAgent_.load() != nullptr, CurrentPrivilegeMode());
     std::vector<TrayIcon> icons;
     std::set<std::wstring> livePictures;
-    int recognised = 0;
+    std::set<std::wstring> presentKeys;
+    int recognised = 0, stale = 0;
     for (size_t b = 0; b < buttons.size(); ++b) {
         TrayIcon t;
         t.tip = buttons[b].tip, t.promoted = buttons[b].promoted, t.index = buttons[b].index, t.recordId = buttons[b].recordId;
         t.runtimeId = buttons[b].runtimeId, t.shell = session, t.matchMethod = tray::MethodName(buttons[b].method), t.fromRecord = !buttons[b].element;
+        const std::wstring key = tray_detail::RuntimeKey(t.runtimeId, t.recordId, t.tip);
+        presentKeys.insert(key);
         if (match[b] >= 0) {
             const tray_detail::Record& r = records[size_t(match[b])];
             t.exe = r.exe, t.packageFamily = !r.packageFamily.empty() ? r.packageFamily : ExtractPackageFamilyName(r.exe);
@@ -756,10 +808,49 @@ void TrayModel::RunRefreshJob(WorkerState& ws, const tray::ShellSession& session
             auto& pic = ws.pictures[r.id];
             ResolveRecordPicture(r, t.recordId, pic, ws.nextImageVersion, allowAppIcon);
             t.imageVersion = pic.version, t.image = pic.image, t.inked = pic.inked, t.inkedOnLight = pic.inkedOnLight;
+            ws.seenButtons[key] = {t.exe, buttons[b].tip};
+            if (auto fit = forgotten.find(key); fit != forgotten.end()) {
+                if (nowTick - fit->second < 6000) {
+                    ++stale; // the user just quit it: keep it off the panel while the program closes
+                    continue;
+                }
+                forgotten.erase(fit); // still running after the grace period: show it again
+            }
+            icons.push_back(std::move(t));
+            continue;
+        }
+        // Unmatched: a system icon, an unknown program, or the leftover button of a program that is gone.
+        // Explorer keeps the latter in its (hidden) overflow toolbar until the flyout is opened again, which
+        // Atrium never does on Windows 10; the user quitting an icon from the panel is the same case.
+        bool leftover = forgotten.contains(key);
+        if (!leftover) {
+            if (auto seen = ws.seenButtons.find(key); seen != ws.seenButtons.end()) {
+                const bool sameTip = buttons[b].tip.empty() || buttons[b].tip == seen->second.tip;
+                const bool exeGone = seen->second.exe.empty() || !runningExes.contains(seen->second.exe);
+                if (sameTip) {
+                    leftover = true; // the same button, no longer matched to a live program
+                } else {
+                    // A different tooltip on the same button: a recycled button or an icon that renamed
+                    // itself; stop treating it as the program that used to own it.
+                    ws.seenButtons.erase(seen);
+                    if (exeGone)
+                        leftover = true; // hide it once; the next refresh shows it as a fresh icon
+                }
+            }
+        }
+        if (leftover) {
+            ++stale;
+            continue;
         }
         icons.push_back(std::move(t));
     }
+    for (auto it = ws.seenButtons.begin(); it != ws.seenButtons.end();)
+        if (!presentKeys.contains(it->first))
+            it = ws.seenButtons.erase(it);
+        else
+            ++it;
     icons = tray_detail::InWindowsOrder(std::move(icons));
+    const size_t shownIcons = icons.size();
     std::erase_if(ws.pictures, [&](const auto& item) { return !livePictures.contains(item.first); });
     std::map<std::wstring, size_t> windowsOrder = BuildWindowsOrder(records);
     bool explorerChanged = false;
@@ -768,6 +859,11 @@ void TrayModel::RunRefreshJob(WorkerState& ws, const tray::ShellSession& session
         explorerChanged = !loaded_ || available != available_ || windowsOrder != windowsOrder_ || icons.size() != icons_.size() ||
                           !std::equal(icons.begin(), icons.end(), icons_.begin(), tray_detail::SameTrayIcon);
         windowsOrder_ = std::move(windowsOrder), icons_ = std::move(icons), loaded_ = true, available_ = available;
+        for (auto it = forgotten_.begin(); it != forgotten_.end();)
+            if (!presentKeys.contains(it->first) || !forgotten.contains(it->first) || nowTick - it->second > 60000)
+                it = forgotten_.erase(it);
+            else
+                ++it;
     }
     if (explorerChanged || session != lastReconcileSession_ || diagnostics.records != lastReconcileRecords_ || diagnostics.live != lastReconcileLive_) {
         lastReconcileSession_ = session, lastReconcileRecords_ = diagnostics.records, lastReconcileLive_ = diagnostics.live;
@@ -776,7 +872,7 @@ void TrayModel::RunRefreshJob(WorkerState& ws, const tray::ShellSession& session
     }
     if (diagnostics.records > 0 && diagnostics.live == 0)
         LogShellTrayWindows();
-    LogTrayRefresh(explorerChanged, buttons.size(), recognised, ordered, buttons, records, match, GetTickCount64() - findStart, readMs, available);
+    LogTrayRefresh(explorerChanged, shownIcons, recognised, ordered, buttons, records, match, GetTickCount64() - findStart, readMs, available, stale);
     RebuildSnapshot(explorerChanged);
 }
 

@@ -152,6 +152,7 @@ private:
 
     // Categories UI & management (launchpad_categories_ui.cpp).
     std::wstring CategoryTitle(const LaunchpadCategory& cat) const;
+    std::wstring DefaultActiveCategory() const; // the leftmost category on the bar, or All when there is none
     void ShowCategory(const std::wstring& id);
     void PaintCategoryBar(Canvas& c, const Theme& t, float shown);
     void PaintOneCategoryPill(Canvas& c, const Theme& t, D2D1_RECT_F pill, D2D1_RECT_F barClip, const std::wstring& label, int hitId, int catIndex, bool active,

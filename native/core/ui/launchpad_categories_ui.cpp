@@ -119,6 +119,12 @@ std::wstring Launchpad::CategoryTitle(const LaunchpadCategory& cat) const
     return !cat.name.empty() ? cat.name : Tr(PresetCategoryTitleKey(cat.preset), L"launchpad");
 }
 
+std::wstring Launchpad::DefaultActiveCategory() const
+{
+    // Opening the Launchpad shows the first category on the left; "All" is for seeing everything on demand.
+    return layout_.categories.empty() ? std::wstring(kAllCategoryId) : layout_.categories.front().id;
+}
+
 int Launchpad::EditCategoryHitId() const
 {
     if (inlineEdit_ != InlineEdit::RenameCategory)
@@ -527,7 +533,7 @@ void Launchpad::DeleteCategory(int index)
         --layout_.allCategoryIndex;
     SaveLayout(true);
     if (activeCategory_ == deletedId) {
-        ShowCategory(kAllCategoryId);
+        ShowCategory(DefaultActiveCategory());
         return;
     }
     surface_.Invalidate();
@@ -541,7 +547,7 @@ void Launchpad::ResetDefaultCategories()
     layout_.allCategoryIndex = -1;
     SaveLayout(true);
     if (activeCategory_ != kAllCategoryId && !ActiveCategory()) {
-        ShowCategory(kAllCategoryId);
+        ShowCategory(DefaultActiveCategory());
         return;
     }
     tilePos_.clear();
