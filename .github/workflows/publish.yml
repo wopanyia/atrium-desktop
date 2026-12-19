@@ -1,0 +1,54 @@
+name: publish
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'quickbuild run id to publish'
+        required: true
+        type: string
+      tag:
+        description: 'release tag (custom-3.3.0 is the build the user runs)'
+        required: false
+        default: 'custom-3.3.0'
+        type: string
+      prerelease:
+        description: 'true marks it a test build (a pre-release)'
+        required: false
+        default: 'false'
+        type: string
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Download the built package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ inputs.run_id }} -n Atrium-win-x64 -D release-assets
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          set -e
+          gh release delete "$TAG" -y >/dev/null 2>&1 || true
+          git tag -f "$TAG" >/dev/null 2>&1 || true
+          git push -f origin "$TAG" >/dev/null 2>&1 || true
+          NOTES=$(printf '%s\n' \
+            'Custom build with three fixes:' \
+            '' \
+            '- Tray icon right-click Quit: works for classic tray icons that carry no process id (the program is found by its exe path and its processes are asked to close, then ended if it only hid to the tray).' \
+            '- Launchpad: the All pill now sits at the right end by default, and its position can be moved with Move left / Move right from its right-click menu.' \
+            '- Launchpad: folders can be added as tiles (Add folder... in the background / All menu); a click opens the folder in File Explorer, right-click offers Open and Remove from Launchpad.' \
+            '' \
+            'See README-CHANGES.md for the details.')
+          if [ "$PRERELEASE" = "true" ]; then
+            gh release create "$TAG" --title "Atrium 3.3.0 - $TAG (test build)" --notes "$NOTES" --prerelease release-assets/*.zip
+          else
+            gh release create "$TAG" --title "Atrium 3.3.0 - custom build" --notes "$NOTES" release-assets/*.zip
+          fi

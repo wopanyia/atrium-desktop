@@ -1,0 +1,35 @@
+name: quickbuild
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      - name: Prepare GoogleTest archive
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TOOL_CACHE 'googletest-v1.18.0'
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          $zip = Join-Path $dir 'v1.18.0.zip'
+          if (-not (Test-Path -LiteralPath $zip -PathType Leaf)) {
+            Invoke-WebRequest -Uri 'https://github.com/google/googletest/archive/refs/tags/v1.18.0.zip' -OutFile $zip
+          }
+          "ATRIUM_GTEST_URL=$($zip.Replace('\', '/'))" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Build portable package
+        shell: pwsh
+        run: ./tools/build.ps1 -Zip -Ninja
+      - name: Upload portable package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Atrium-win-x64
+          path: dist/*.zip
+          if-no-files-found: error
